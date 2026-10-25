@@ -7,6 +7,7 @@ import org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctio
 import org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.function.RequestPredicates;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 import ru.lukesv.webbff.app.filters.AuthorizeFilter;
@@ -27,13 +28,7 @@ class RouterConfig {
   @Bean
   RouterFunction<ServerResponse> apiRequests(AuthorizeFilter authorizeFilter) {
     return GatewayRouterFunctions.route("api")
-        .HEAD("/api/**", HandlerFunctions.http())
-        .POST("/api/**", HandlerFunctions.http())
-        .GET("/api/**", HandlerFunctions.http())
-        .OPTIONS("/api/**", HandlerFunctions.http())
-        .PATCH("/api/**", HandlerFunctions.http())
-        .PUT("/api/**", HandlerFunctions.http())
-        .DELETE("/api/**", HandlerFunctions.http())
+        .route(RequestPredicates.path("/api/**"), HandlerFunctions.http())
         .filter(authorizeFilter.filter())
         .before(BeforeFilterFunctions.uri(this.forwardUrlProperties.getXxx()))
         .build();
