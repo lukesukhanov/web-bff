@@ -14,3 +14,4 @@ plugins {
 
 rootProject.name = "web-bff"
 
+include("app")
