@@ -1,0 +1,334 @@
+package ru.lukesv.webbff.app.configs;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.utility.DockerImageName;
+import redis.clients.jedis.RedisClient;
+import ru.lukesv.auth.shared.constants.CookieNames;
+import ru.lukesv.auth.shared.constants.RedisKeys;
+import ru.lukesv.webbff.app.configs.FakeDownstream.RecordedRequest;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Сквозные тесты маршрута API: настоящий redis в контейнере и {@link FakeDownstream} вместо
+ * нижестоящего сервиса.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class RouterConfigTest {
+  // region Constants
+
+  private static final String REDIS_USER = "test";
+
+  private static final String REDIS_PASSWORD = "test_password";
+
+  private static final String USER_SESSION_ID = "user_session_id";
+
+  private static final String ACCESS_TOKEN = "secret_access_token";
+
+  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+  private static final GenericContainer<?> REDIS =
+      new GenericContainer<>(DockerImageName.parse("redis:8.6.3"))
+          .withExposedPorts(6379)
+          .withCommand(
+              "redis-server",
+              "--user",
+              "default",
+              "off",
+              "--user",
+              REDIS_USER,
+              "on",
+              ">" + REDIS_PASSWORD,
+              "~*",
+              "&*",
+              "+@all");
+
+  private static final FakeDownstream DOWNSTREAM = createDownstream();
+
+  static {
+    REDIS.start();
+  }
+
+  // endregion
+  // region Fields
+
+  private final HttpClient httpClient =
+      HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+
+  @LocalServerPort private int port;
+
+  @Autowired private RedisClient redisClient;
+
+  // endregion
+  // region Configuration
+
+  @DynamicPropertySource
+  static void registerProperties(DynamicPropertyRegistry registry) {
+    registry.add("ru.lukesv.routes.forward-urls.xxx", DOWNSTREAM::getBaseUrl);
+    registry.add("ru.lukesv.redis.host", REDIS::getHost);
+    registry.add("ru.lukesv.redis.port", () -> REDIS.getMappedPort(6379));
+    registry.add("ru.lukesv.redis.database", () -> 0);
+    registry.add("ru.lukesv.redis.user", () -> REDIS_USER);
+    registry.add("ru.lukesv.redis.password", () -> REDIS_PASSWORD);
+  }
+
+  @BeforeEach
+  void resetState() {
+    this.redisClient.flushDB();
+    DOWNSTREAM.reset();
+  }
+
+  @AfterAll
+  static void stopDownstream() {
+    DOWNSTREAM.close();
+  }
+
+  // endregion
+  // region Test sources
+
+  /**
+   * Сессии, которые не удаётся прочитать. Значения токена попали бы в сообщение исключения, если бы
+   * оно логировалось.
+   */
+  private static Stream<Arguments> unreadableUserSessions() {
+    String futureDate = Instant.now().plus(Duration.ofMinutes(5)).toString();
+    return Stream.of(
+        Arguments.argumentSet(
+            "без даты истечения access токена", "{\"accessToken\":\"" + ACCESS_TOKEN + "\"}"),
+        Arguments.argumentSet(
+            "без access токена", "{\"accessTokenExpiresDate\":\"" + futureDate + "\"}"),
+        Arguments.argumentSet(
+            "access токен null",
+            "{\"accessToken\":null,\"accessTokenExpiresDate\":\"" + futureDate + "\"}"),
+        Arguments.argumentSet(
+            "дата не парсится",
+            "{\"accessToken\":\"x\",\"accessTokenExpiresDate\":\"" + ACCESS_TOKEN + "\"}"),
+        Arguments.argumentSet("не JSON", ACCESS_TOKEN + "{"));
+  }
+
+  // endregion
+  // region Tests
+
+  @Test
+  @DisplayName("Запрос с действующей сессией проксируется с access токеном и без кук")
+  void api_activeSession_proxiesWithBearerTokenAndWithoutCookies() throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+
+    HttpResponse<String> response =
+        this.send(
+            this.request("/api/v1/items?page=2&size=10")
+                .header("Cookie", CookieNames.USER_SESSION_ID + "=" + USER_SESSION_ID)
+                .header("Cookie", "theme=dark")
+                .GET()
+                .build());
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.body()).isEqualTo(FakeDownstream.RESPONSE_BODY);
+    assertThat(response.headers().firstValue(FakeDownstream.RESPONSE_HEADER_NAME))
+        .hasValue(FakeDownstream.RESPONSE_HEADER_VALUE);
+    assertThat(DOWNSTREAM.getRequests())
+        .singleElement()
+        .satisfies(
+            (RecordedRequest request) -> {
+              assertThat(request.method()).isEqualTo("GET");
+              assertThat(request.uri()).isEqualTo("/api/v1/items?page=2&size=10");
+              assertThat(request.header("Authorization")).isEqualTo("Bearer " + ACCESS_TOKEN);
+              assertThat(request.header("Cookie")).isNull();
+            });
+  }
+
+  @Test
+  @DisplayName("Хедер Authorization клиента заменяется access токеном сессии")
+  void api_clientAuthorizationHeader_isReplaced() throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+
+    HttpResponse<String> response =
+        this.send(
+            this.requestWithSession("/api/v1/items")
+                .header("Authorization", "Bearer forged_token")
+                .GET()
+                .build());
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(DOWNSTREAM.getRequests())
+        .singleElement()
+        .satisfies(
+            (RecordedRequest request) ->
+                assertThat(request.headerValues("Authorization"))
+                    .containsExactly("Bearer " + ACCESS_TOKEN));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"POST", "PUT", "PATCH", "DELETE"})
+  @DisplayName("Запрос с телом проксируется с методом и телом без изменений")
+  void api_requestWithBody_proxiesMethodAndBody(String method) throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+    String body = "{\"name\":\"item\"}";
+
+    HttpResponse<String> response =
+        this.send(
+            this.requestWithSession("/api/v1/items/42")
+                .header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(body))
+                .build());
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(DOWNSTREAM.getRequests())
+        .singleElement()
+        .satisfies(
+            (RecordedRequest request) -> {
+              assertThat(request.method()).isEqualTo(method);
+              assertThat(request.uri()).isEqualTo("/api/v1/items/42");
+              assertThat(request.body()).isEqualTo(body);
+              assertThat(request.header("Authorization")).isEqualTo("Bearer " + ACCESS_TOKEN);
+            });
+  }
+
+  @Test
+  @DisplayName("Статус ошибки нижестоящего сервиса возвращается клиенту как есть")
+  void api_downstreamError_returnsDownstreamStatus() throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+    DOWNSTREAM.setResponseStatus(409);
+
+    HttpResponse<String> response =
+        this.send(this.requestWithSession("/api/v1/items").GET().build());
+
+    assertThat(response.statusCode()).isEqualTo(409);
+    assertThat(response.body()).isEqualTo(FakeDownstream.RESPONSE_BODY);
+  }
+
+  @Test
+  @DisplayName("Запрос без куки сессии возвращает 401 и не проксируется")
+  void api_noSessionCookie_returns401() throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+
+    HttpResponse<String> response =
+        this.send(this.request("/api/v1/items").header("Cookie", "theme=dark").GET().build());
+
+    assertThat(response.statusCode()).isEqualTo(401);
+    assertThat(DOWNSTREAM.getRequests()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("Запрос с неизвестной сессией возвращает 401 и не проксируется")
+  void api_unknownSession_returns401() throws Exception {
+    HttpResponse<String> response =
+        this.send(this.requestWithSession("/api/v1/items").GET().build());
+
+    assertThat(response.statusCode()).isEqualTo(401);
+    assertThat(DOWNSTREAM.getRequests()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("Запрос с истёкшим access токеном возвращает 401 и не проксируется")
+  void api_expiredAccessToken_returns401() throws Exception {
+    this.saveUserSession(Instant.now().minus(Duration.ofSeconds(1)));
+
+    HttpResponse<String> response =
+        this.send(this.requestWithSession("/api/v1/items").GET().build());
+
+    assertThat(response.statusCode()).isEqualTo(401);
+    assertThat(DOWNSTREAM.getRequests()).isEmpty();
+  }
+
+  @ParameterizedTest
+  @MethodSource("unreadableUserSessions")
+  @ExtendWith(OutputCaptureExtension.class)
+  @DisplayName("Запрос с нечитаемой сессией возвращает 401, не логируя её содержимое")
+  void api_unreadableSession_returns401WithoutLoggingSession(
+      String userSession, CapturedOutput output) throws Exception {
+    this.redisClient.hset(RedisKeys.USER_SESSION_KEY, USER_SESSION_ID, userSession);
+
+    HttpResponse<String> response =
+        this.send(this.requestWithSession("/api/v1/items").GET().build());
+
+    assertThat(response.statusCode()).isEqualTo(401);
+    assertThat(DOWNSTREAM.getRequests()).isEmpty();
+    assertThat(output).contains("Failed to read user session").doesNotContain(ACCESS_TOKEN);
+  }
+
+  @Test
+  @DisplayName("Запрос вне /api не проксируется")
+  void nonApi_activeSession_isNotProxied() throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+
+    HttpResponse<String> response = this.send(this.requestWithSession("/other").GET().build());
+
+    assertThat(response.statusCode()).isEqualTo(404);
+    assertThat(DOWNSTREAM.getRequests()).isEmpty();
+  }
+
+  // endregion
+  // region Private static
+
+  private static FakeDownstream createDownstream() {
+    try {
+      return new FakeDownstream();
+    } catch (IOException e) {
+      throw new IllegalStateException("Failed to start fake downstream", e);
+    }
+  }
+
+  // endregion
+  // region Private
+
+  /**
+   * Сохраняет сессию в формате сервиса auth, включая поля, которые web-bff не читает.
+   *
+   * @param accessTokenExpiresDate Дата истечения срока действия access токена.
+   */
+  private void saveUserSession(Instant accessTokenExpiresDate) {
+    Map<String, Object> userSession = new LinkedHashMap<>();
+    userSession.put("oidcProviderSessionId", "provider_session_id");
+    userSession.put("accessToken", ACCESS_TOKEN);
+    userSession.put("accessTokenExpiresDate", accessTokenExpiresDate.toString());
+    userSession.put("idToken", "id_token");
+    userSession.put("idTokenExpiresDate", accessTokenExpiresDate.toString());
+    userSession.put("nonce", "nonce");
+    userSession.put("refreshToken", "refresh_token");
+    userSession.put("createdDate", Instant.now().toString());
+    this.redisClient.hset(
+        RedisKeys.USER_SESSION_KEY, USER_SESSION_ID, OBJECT_MAPPER.writeValueAsString(userSession));
+  }
+
+  private HttpRequest.Builder request(String path) {
+    return HttpRequest.newBuilder(URI.create("http://localhost:" + this.port + path));
+  }
+
+  private HttpRequest.Builder requestWithSession(String path) {
+    return this.request(path).header("Cookie", CookieNames.USER_SESSION_ID + "=" + USER_SESSION_ID);
+  }
+
+  private HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException {
+    return this.httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+  }
+
+  // endregion
+}
