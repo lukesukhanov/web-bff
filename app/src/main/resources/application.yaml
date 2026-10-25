@@ -1,0 +1,46 @@
+# Настройки сервера.
+server:
+  # Порт.
+  port: ${SERVER_PORT}
+
+  # Настройки tomcat.
+  tomcat:
+    # Максимальное время ожидания получения строки запроса и хедеров.
+    connection-timeout: 20s
+
+# Настройки spring.
+spring:
+  # Включены ли виртуальные потоки?
+  threads.virtual.enabled: true
+
+  # Настройки HTTP-клиентов.
+  http.clients:
+    # Таймаут установки соединения.
+    connect-timeout: 2s
+
+    # Таймаут ожидания ответа.
+    read-timeout: 5s
+
+# Кастомные настройки проекта.
+ru.lukesv:
+  # Настройки URL для направления запросов.
+  routes.forward-urls:
+    # URL сервиса examiner.
+    xxx: ${FORWARD_URL}
+
+  # Настройки redis.
+  redis:
+    # Хост.
+    host: ${REDIS_HOST}
+
+    # Порт.
+    port: ${REDIS_PORT}
+
+    # Номер БД.
+    database: ${REDIS_DB_INDEX}
+
+    # Логин.
+    user: ${REDIS_LOGIN}
+
+    # Пароль.
+    password: ${REDIS_PASSWORD}
