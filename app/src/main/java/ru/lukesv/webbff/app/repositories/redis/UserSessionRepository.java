@@ -9,7 +9,9 @@ import redis.clients.jedis.RedisClient;
 import ru.lukesv.auth.shared.constants.RedisKeys;
 import ru.lukesv.webbff.app.models.redis.UserSession;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Репозиторий для работы с сессиями пользователей. */
 @Repository
@@ -18,7 +20,13 @@ import tools.jackson.databind.ObjectMapper;
 public class UserSessionRepository {
   // region Constants
 
-  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+  /** Маппер, не допускающий отсутствующих и null полей сессии. */
+  private static final ObjectMapper OBJECT_MAPPER =
+      JsonMapper.builder()
+          .enable(
+              DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES,
+              DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES)
+          .build();
 
   // endregion
   // region Dependencies
@@ -31,8 +39,8 @@ public class UserSessionRepository {
   /**
    * Получает сессию пользователя.
    *
-   * <p>Сессия, которую не удалось прочитать (например, сохранённая в несовместимом формате),
-   * считается отсутствующей.
+   * <p>Сессия, которую не удалось прочитать (например, сохранённая в несовместимом формате или без
+   * обязательного поля), считается отсутствующей.
    *
    * @param userSessionId ID сессии пользователя.
    * @return Сессия пользователя.
