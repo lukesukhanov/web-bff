@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import redis.clients.jedis.RedisClient;
 import ru.lukesv.auth.shared.constants.RedisKeys;
-import ru.lukesv.webbff.app.models.UserSession;
+import ru.lukesv.webbff.app.models.redis.UserSession;
 import tools.jackson.databind.ObjectMapper;
 
 /** Репозиторий для работы с сессиями пользователей. */

@@ -16,7 +16,7 @@ import org.springframework.web.servlet.function.HandlerFunction;
 import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
 import ru.lukesv.auth.shared.constants.CookieNames;
-import ru.lukesv.webbff.app.models.UserSession;
+import ru.lukesv.webbff.app.models.redis.UserSession;
 import ru.lukesv.webbff.app.repositories.redis.UserSessionRepository;
 
 /** Фильтр, авторизующий запрос. */

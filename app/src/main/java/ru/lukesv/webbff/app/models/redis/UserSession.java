@@ -1,4 +1,4 @@
-package ru.lukesv.webbff.app.models;
+package ru.lukesv.webbff.app.models.redis;
 
 import jakarta.annotation.Nonnull;
 import java.time.Instant;
