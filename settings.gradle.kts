@@ -12,6 +12,20 @@ plugins {
     id("ru.lukesv.shared.settings") version "0.0.0-SNAPSHOT"
 }
 
+dependencyResolutionManagement {
+    repositories {
+        exclusiveContent {
+            forRepository { mavenLocal() }
+            filter { includeGroup("ru.lukesv.auth") }
+        }
+    }
+    versionCatalogs {
+        named("libs") {
+            library("auth-shared", "ru.lukesv.auth", "shared").version("0.0.0-SNAPSHOT")
+        }
+    }
+}
+
 rootProject.name = "web-bff"
 
 include("app")
