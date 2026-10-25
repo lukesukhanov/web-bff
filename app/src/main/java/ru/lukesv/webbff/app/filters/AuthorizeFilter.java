@@ -24,12 +24,6 @@ import ru.lukesv.webbff.app.repositories.redis.UserSessionRepository;
 @Slf4j
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class AuthorizeFilter {
-  // region Constants
-
-  /** Шаблон для значения Bearer хедера Authorization. */
-  private static final String AUTHORIZATION_HEADER_BEARER_VALUE_TEMPLATE = "Bearer %s";
-
-  // endregion
   // region Dependencies
 
   private final UserSessionRepository userSessionRepository;
@@ -74,8 +68,7 @@ public class AuthorizeFilter {
                   (HttpHeaders httpHeaders) -> {
                     httpHeaders.set(
                         HttpHeaders.AUTHORIZATION,
-                        AUTHORIZATION_HEADER_BEARER_VALUE_TEMPLATE.formatted(
-                            userSession.getAccessToken()));
+                        "Bearer %s".formatted(userSession.getAccessToken()));
                     String updatedCookies = this.updateCookies(serverRequest);
 
                     if (!updatedCookies.isEmpty()) {
