@@ -2,9 +2,7 @@ package ru.lukesv.webbff.app.filters;
 
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,35 +68,12 @@ public class AuthorizeFilter {
                     httpHeaders.set(
                         HttpHeaders.AUTHORIZATION,
                         "Bearer %s".formatted(userSession.getAccessToken()));
-                    String updatedCookies = this.updateCookies(serverRequest);
-
-                    if (!updatedCookies.isEmpty()) {
-                      httpHeaders.set(HttpHeaders.COOKIE, updatedCookies);
-                    } else {
-                      httpHeaders.remove(HttpHeaders.COOKIE);
-                    }
+                    httpHeaders.remove(HttpHeaders.COOKIE);
                   })
               .build();
 
       return next.handle(updatedServerRequest);
     };
-  }
-
-  // endregion
-  // region Private
-
-  /**
-   * Обновляет куки.
-   *
-   * @param serverRequest Запрос.
-   * @return Обновлённые куки.
-   */
-  private String updateCookies(ServerRequest serverRequest) {
-    return serverRequest.cookies().values().stream()
-        .flatMap(List::stream)
-        .filter((Cookie cookie) -> !CookieNames.USER_SESSION_ID.equals(cookie.getName()))
-        .map((Cookie cookie) -> cookie.getName() + "=" + cookie.getValue())
-        .collect(Collectors.joining("; "));
   }
 
   // endregion
