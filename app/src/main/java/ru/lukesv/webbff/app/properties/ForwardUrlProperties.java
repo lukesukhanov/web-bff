@@ -16,7 +16,7 @@ public class ForwardUrlProperties {
   // region Fields
 
   /** URL сервиса examiner. */
-  @NotBlank private final String examiner;
+  @NotBlank private final String xxx;
 
   // endregion
 }
