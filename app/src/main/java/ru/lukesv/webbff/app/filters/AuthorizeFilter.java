@@ -15,6 +15,7 @@ import org.springframework.web.servlet.function.HandlerFilterFunction;
 import org.springframework.web.servlet.function.HandlerFunction;
 import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
+import redis.clients.jedis.exceptions.JedisException;
 import ru.lukesv.auth.shared.constants.CookieNames;
 import ru.lukesv.webbff.app.models.redis.UserSession;
 import ru.lukesv.webbff.app.repositories.redis.UserSessionRepository;
@@ -45,9 +46,9 @@ public class AuthorizeFilter {
 
       try {
         userSessionOpt = this.userSessionRepository.get(userSessionId);
-      } catch (Exception e) {
+      } catch (JedisException e) {
         LOGGER.error("Failed to get user session by ID from Redis", e);
-        return ServerResponse.status(HttpStatus.UNAUTHORIZED).build();
+        return ServerResponse.status(HttpStatus.SERVICE_UNAVAILABLE).build();
       }
 
       if (userSessionOpt.isEmpty()) {
