@@ -1,6 +1,7 @@
 package ru.lukesv.webbff.app.properties;
 
 import jakarta.validation.constraints.NotBlank;
+import java.net.URI;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +17,7 @@ public class ForwardUrlProperties {
   // region Fields
 
   /** URL для API запросов. */
-  @NotBlank private final String api;
+  @NotBlank private final URI api;
 
   // endregion
 }
