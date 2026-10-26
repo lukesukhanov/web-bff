@@ -7,8 +7,8 @@ server:
 ru.lukesv:
   # Настройки URL для направления запросов.
   routes.forward-urls:
-    # URL сервиса xxx.
-    xxx: http://127.0.0.1:9001
+    # URL для API запросов.
+    api: http://127.0.0.1:9001
 
   # Настройки redis.
   redis:

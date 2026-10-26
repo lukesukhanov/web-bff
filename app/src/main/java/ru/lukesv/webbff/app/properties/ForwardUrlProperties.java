@@ -15,8 +15,8 @@ import org.springframework.validation.annotation.Validated;
 public class ForwardUrlProperties {
   // region Fields
 
-  /** URL сервиса examiner. */
-  @NotBlank private final String xxx;
+  /** URL для API запросов. */
+  @NotBlank private final String api;
 
   // endregion
 }

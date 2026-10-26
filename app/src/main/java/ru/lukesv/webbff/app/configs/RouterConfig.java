@@ -30,7 +30,7 @@ class RouterConfig {
     return GatewayRouterFunctions.route("api")
         .route(RequestPredicates.path("/api/**"), HandlerFunctions.http())
         .filter(authorizeFilter.filter())
-        .before(BeforeFilterFunctions.uri(this.forwardUrlProperties.getXxx()))
+        .before(BeforeFilterFunctions.uri(this.forwardUrlProperties.getApi()))
         .build();
   }
 

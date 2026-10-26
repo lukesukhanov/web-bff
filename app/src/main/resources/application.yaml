@@ -25,8 +25,8 @@ spring:
 ru.lukesv:
   # Настройки URL для направления запросов.
   routes.forward-urls:
-    # URL сервиса xxx.
-    xxx: ${FORWARD_URL}
+    # URL для API запросов.
+    api: ${FORWARD_URL}
 
   # Настройки redis.
   redis:
