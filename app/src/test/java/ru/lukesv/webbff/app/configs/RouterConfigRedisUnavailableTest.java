@@ -47,6 +47,7 @@ class RouterConfigRedisUnavailableTest {
     registry.add("ru.lukesv.redis.database", () -> 0);
     registry.add("ru.lukesv.redis.user", () -> "test");
     registry.add("ru.lukesv.redis.password", () -> "test_password");
+    registry.add("spring.cloud.gateway.server.webmvc.trusted-proxies", () -> "10\\.0\\.0\\.1");
   }
 
   @AfterAll

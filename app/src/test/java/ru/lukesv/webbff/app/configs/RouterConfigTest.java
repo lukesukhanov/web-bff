@@ -103,6 +103,8 @@ class RouterConfigTest {
     registry.add("ru.lukesv.redis.database", () -> 0);
     registry.add("ru.lukesv.redis.user", () -> REDIS_USER);
     registry.add("ru.lukesv.redis.password", () -> REDIS_PASSWORD);
+    // Клиент теста (loopback) не является доверенным прокси
+    registry.add("spring.cloud.gateway.server.webmvc.trusted-proxies", () -> "10\\.0\\.0\\.1");
     // Короче значения по умолчанию, чтобы тест таймаута не ждал долго
     registry.add("spring.http.clients.read-timeout", () -> READ_TIMEOUT.toMillis() + "ms");
   }
@@ -169,6 +171,41 @@ class RouterConfigTest {
               assertThat(request.uri()).isEqualTo("/api/v1/items?page=2&size=10");
               assertThat(request.header("Authorization")).isEqualTo("Bearer " + ACCESS_TOKEN);
               assertThat(request.header("Cookie")).isNull();
+            });
+  }
+
+  @Test
+  @DisplayName("X-Forwarded-* и Forwarded от недоверенного клиента заменяются значениями шлюза")
+  void api_untrustedClientForwardedHeaders_areReplaced() throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+
+    HttpResponse<String> response =
+        this.send(
+            this.requestWithSession("/api/v1/items")
+                .header("X-Forwarded-For", "203.0.113.1")
+                .header("X-Forwarded-Host", "evil.test")
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Port", "443")
+                .header("Forwarded", "for=203.0.113.1;host=evil.test;proto=https")
+                .GET()
+                .build());
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(DOWNSTREAM.getRequests())
+        .singleElement()
+        .satisfies(
+            (RecordedRequest request) -> {
+              assertThat(request.headerValues("X-Forwarded-For")).containsExactly("127.0.0.1");
+              assertThat(request.headerValues("X-Forwarded-Host"))
+                  .containsExactly("localhost:" + this.port);
+              assertThat(request.headerValues("X-Forwarded-Proto")).containsExactly("http");
+              assertThat(request.headerValues("X-Forwarded-Port"))
+                  .containsExactly(String.valueOf(this.port));
+              assertThat(request.headerValues("Forwarded"))
+                  .singleElement()
+                  .asString()
+                  .contains("for=\"127.0.0.1:")
+                  .doesNotContain("203.0.113.1", "evil.test");
             });
   }
 
