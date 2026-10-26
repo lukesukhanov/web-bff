@@ -1,7 +1,7 @@
 # Настройки сервера.
 server:
   # Порт.
-  port: <index>0001
+  port: <index>0101
 
 # Настройки spring.
 spring:
