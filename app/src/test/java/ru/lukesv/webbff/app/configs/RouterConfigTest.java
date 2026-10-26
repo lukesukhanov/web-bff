@@ -7,6 +7,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -52,6 +53,11 @@ class RouterConfigTest {
 
   private static final String ACCESS_TOKEN = "secret_access_token";
 
+  private static final Duration READ_TIMEOUT = Duration.ofSeconds(1);
+
+  /** Код ошибки недоступности сервиса из каталога ошибок service-starter. */
+  private static final String SERVICE_UNAVAILABLE_ERROR_CODE = "001.0012";
+
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
   private static final GenericContainer<?> REDIS =
@@ -91,12 +97,14 @@ class RouterConfigTest {
 
   @DynamicPropertySource
   static void registerProperties(DynamicPropertyRegistry registry) {
-    registry.add("ru.lukesv.routes.forward-urls.api", DOWNSTREAM::getBaseUrl);
+    DOWNSTREAM.registerRouteProperties(registry);
     registry.add("ru.lukesv.redis.host", REDIS::getHost);
     registry.add("ru.lukesv.redis.port", () -> REDIS.getMappedPort(6379));
     registry.add("ru.lukesv.redis.database", () -> 0);
     registry.add("ru.lukesv.redis.user", () -> REDIS_USER);
     registry.add("ru.lukesv.redis.password", () -> REDIS_PASSWORD);
+    // Короче значения по умолчанию, чтобы тест таймаута не ждал долго
+    registry.add("spring.http.clients.read-timeout", () -> READ_TIMEOUT.toMillis() + "ms");
   }
 
   @BeforeEach
@@ -225,6 +233,32 @@ class RouterConfigTest {
   }
 
   @Test
+  @DisplayName("Обрыв соединения нижестоящим сервисом возвращает 502 с кодом недоступности")
+  void api_downstreamDropsConnection_returns502() throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+    DOWNSTREAM.setDropConnection(true);
+
+    HttpResponse<String> response =
+        this.send(this.requestWithSession("/api/v1/items").GET().build());
+
+    assertThat(response.statusCode()).isEqualTo(502);
+    assertThat(errorCode(response)).isEqualTo(SERVICE_UNAVAILABLE_ERROR_CODE);
+  }
+
+  @Test
+  @DisplayName("Таймаут ответа нижестоящего сервиса возвращает 504 с кодом недоступности")
+  void api_downstreamTimesOut_returns504() throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+    DOWNSTREAM.setResponseDelay(READ_TIMEOUT.multipliedBy(3));
+
+    HttpResponse<String> response =
+        this.send(this.requestWithSession("/api/v1/items").GET().build());
+
+    assertThat(response.statusCode()).isEqualTo(504);
+    assertThat(errorCode(response)).isEqualTo(SERVICE_UNAVAILABLE_ERROR_CODE);
+  }
+
+  @Test
   @DisplayName("Запрос без куки сессии возвращает 401 и не проксируется")
   void api_noSessionCookie_returns401() throws Exception {
     this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
@@ -288,10 +322,14 @@ class RouterConfigTest {
   // endregion
   // region Private static
 
+  private static String errorCode(HttpResponse<String> response) {
+    return OBJECT_MAPPER.readTree(response.body()).path("errorCode").asString();
+  }
+
   private static FakeDownstream createDownstream() {
     try {
       return new FakeDownstream();
-    } catch (IOException e) {
+    } catch (IOException | GeneralSecurityException e) {
       throw new IllegalStateException("Failed to start fake downstream", e);
     }
   }

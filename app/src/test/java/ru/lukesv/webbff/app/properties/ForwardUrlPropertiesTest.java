@@ -34,12 +34,12 @@ class ForwardUrlPropertiesTest {
   @ParameterizedTest
   @ValueSource(
       strings = {
-        "http://127.0.0.1:9001",
+        "https://127.0.0.1:9001",
         "https://api.example.com",
-        "http://localhost:9001/",
-        "http://[::1]:9001"
+        "https://localhost:9001/",
+        "https://[::1]:9001"
       })
-  @DisplayName("Абсолютный http(s) URL без пути привязывается к полю api")
+  @DisplayName("Абсолютный https URL без пути привязывается к полю api")
   void bind_apiIsBaseUrl_bindsApi(String api) {
     contextRunner(api)
         .run(
@@ -69,14 +69,15 @@ class ForwardUrlPropertiesTest {
       strings = {
         "localhost:9001",
         "/relative",
+        "http://127.0.0.1:9001",
         "ftp://127.0.0.1:9001",
-        "http:///path",
-        "http://127.0.0.1:9001/base",
-        "http://127.0.0.1:9001?a=1",
-        "http://127.0.0.1:9001#fragment",
-        "http://user:password@127.0.0.1:9001"
+        "https:///path",
+        "https://127.0.0.1:9001/base",
+        "https://127.0.0.1:9001?a=1",
+        "https://127.0.0.1:9001#fragment",
+        "https://user:password@127.0.0.1:9001"
       })
-  @DisplayName("Контекст не поднимается, если api не является http(s) URL вида host[:port]")
+  @DisplayName("Контекст не поднимается, если api не является https URL вида host[:port]")
   void bind_apiIsNotBaseUrl_failsWithValidationError(String api) {
     contextRunner(api)
         .run(
@@ -86,7 +87,7 @@ class ForwardUrlPropertiesTest {
                   .rootCause()
                   .isInstanceOf(BindValidationException.class)
                   .hasMessageContaining(
-                      "api must be an absolute http(s) URL with a host and no path or query");
+                      "API URL must be an absolute https URL with a host and no path or query");
             });
   }
 

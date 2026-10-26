@@ -10,6 +10,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.security.GeneralSecurityException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import ru.lukesv.auth.shared.constants.CookieNames;
+import tools.jackson.databind.ObjectMapper;
 
 /** Тесты маршрута API при недоступном redis: на его порту никто не слушает. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -39,7 +41,7 @@ class RouterConfigRedisUnavailableTest {
 
   @DynamicPropertySource
   static void registerProperties(DynamicPropertyRegistry registry) {
-    registry.add("ru.lukesv.routes.forward-urls.api", DOWNSTREAM::getBaseUrl);
+    DOWNSTREAM.registerRouteProperties(registry);
     registry.add("ru.lukesv.redis.host", () -> InetAddress.getLoopbackAddress().getHostAddress());
     registry.add("ru.lukesv.redis.port", RouterConfigRedisUnavailableTest::freePort);
     registry.add("ru.lukesv.redis.database", () -> 0);
@@ -56,7 +58,9 @@ class RouterConfigRedisUnavailableTest {
   // region Tests
 
   @Test
-  @DisplayName("Запрос с кукой сессии при недоступном redis возвращает 503 и не проксируется")
+  @DisplayName(
+      "Запрос с кукой сессии при недоступном redis возвращает 503 с кодом недоступности и не"
+          + " проксируется")
   void api_redisUnavailable_returns503() throws Exception {
     HttpRequest request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + this.port + "/api/v1/items"))
@@ -68,6 +72,8 @@ class RouterConfigRedisUnavailableTest {
         this.httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
     assertThat(response.statusCode()).isEqualTo(503);
+    assertThat(new ObjectMapper().readTree(response.body()).path("errorCode").asString())
+        .isEqualTo("001.0012");
     assertThat(DOWNSTREAM.getRequests()).isEmpty();
   }
 
@@ -77,7 +83,7 @@ class RouterConfigRedisUnavailableTest {
   private static FakeDownstream createDownstream() {
     try {
       return new FakeDownstream();
-    } catch (IOException e) {
+    } catch (IOException | GeneralSecurityException e) {
       throw new IllegalStateException("Failed to start fake downstream", e);
     }
   }
