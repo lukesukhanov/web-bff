@@ -91,7 +91,7 @@ class RouterConfigTest {
 
   @DynamicPropertySource
   static void registerProperties(DynamicPropertyRegistry registry) {
-    registry.add("ru.lukesv.routes.forward-urls.xxx", DOWNSTREAM::getBaseUrl);
+    registry.add("ru.lukesv.routes.forward-urls.api", DOWNSTREAM::getBaseUrl);
     registry.add("ru.lukesv.redis.host", REDIS::getHost);
     registry.add("ru.lukesv.redis.port", () -> REDIS.getMappedPort(6379));
     registry.add("ru.lukesv.redis.database", () -> 0);
