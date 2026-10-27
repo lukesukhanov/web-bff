@@ -58,6 +58,11 @@ class RouterConfigTest {
   /** Код ошибки недоступности сервиса из каталога ошибок service-starter. */
   private static final String SERVICE_UNAVAILABLE_ERROR_CODE = "001.0012";
 
+  /** Код ошибки отклонённого запроса из каталога ошибок service-starter. */
+  private static final String REQUEST_REJECTED_ERROR_CODE = "001.0013";
+
+  private static final String SEC_FETCH_SITE = "Sec-Fetch-Site";
+
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
   private static final GenericContainer<?> REDIS =
@@ -343,6 +348,70 @@ class RouterConfigTest {
     assertThat(response.statusCode()).isEqualTo(401);
     assertThat(DOWNSTREAM.getRequests()).isEmpty();
     assertThat(output).contains("Failed to read user session").doesNotContain(ACCESS_TOKEN);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"same-site", "cross-site"})
+  @DisplayName("Изменяющий запрос с другого origin возвращает 403 и не проксируется")
+  void api_crossOriginUnsafeRequest_returns403(String secFetchSite) throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+
+    HttpResponse<String> response =
+        this.send(
+            this.requestWithSession("/api/v1/items")
+                .header(SEC_FETCH_SITE, secFetchSite)
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build());
+
+    assertThat(response.statusCode()).isEqualTo(403);
+    assertThat(errorCode(response)).isEqualTo(REQUEST_REJECTED_ERROR_CODE);
+    assertThat(DOWNSTREAM.getRequests()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("Изменяющий запрос с другого origin без сессии возвращает 403, а не 401")
+  void api_crossOriginUnsafeRequestWithoutSession_returns403() throws Exception {
+    HttpResponse<String> response =
+        this.send(
+            this.request("/api/v1/items")
+                .header(SEC_FETCH_SITE, "cross-site")
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build());
+
+    assertThat(response.statusCode()).isEqualTo(403);
+    assertThat(errorCode(response)).isEqualTo(REQUEST_REJECTED_ERROR_CODE);
+  }
+
+  @Test
+  @DisplayName("Изменяющий запрос с того же origin проксируется")
+  void api_sameOriginUnsafeRequest_isProxied() throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+
+    HttpResponse<String> response =
+        this.send(
+            this.requestWithSession("/api/v1/items")
+                .header(SEC_FETCH_SITE, "same-origin")
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build());
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(DOWNSTREAM.getRequests()).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("Безопасный запрос с другого origin проксируется")
+  void api_crossOriginSafeRequest_isProxied() throws Exception {
+    this.saveUserSession(Instant.now().plus(Duration.ofMinutes(5)));
+
+    HttpResponse<String> response =
+        this.send(
+            this.requestWithSession("/api/v1/items")
+                .header(SEC_FETCH_SITE, "cross-site")
+                .GET()
+                .build());
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(DOWNSTREAM.getRequests()).hasSize(1);
   }
 
   @Test

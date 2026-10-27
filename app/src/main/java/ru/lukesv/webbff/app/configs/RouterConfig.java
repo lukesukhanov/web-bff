@@ -11,6 +11,7 @@ import org.springframework.web.servlet.function.RequestPredicates;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 import ru.lukesv.webbff.app.filters.AuthorizeFilter;
+import ru.lukesv.webbff.app.filters.CrossOriginRequestFilter;
 import ru.lukesv.webbff.app.filters.DownstreamErrorFilter;
 import ru.lukesv.webbff.app.properties.ForwardUrlProperties;
 
@@ -28,9 +29,12 @@ class RouterConfig {
   /** Настраивает роутинг для API запросов. */
   @Bean
   RouterFunction<ServerResponse> apiRequests(
-      AuthorizeFilter authorizeFilter, DownstreamErrorFilter downstreamErrorFilter) {
+      CrossOriginRequestFilter crossOriginRequestFilter,
+      AuthorizeFilter authorizeFilter,
+      DownstreamErrorFilter downstreamErrorFilter) {
     return GatewayRouterFunctions.route("api")
         .route(RequestPredicates.path("/api/**"), HandlerFunctions.http())
+        .filter(crossOriginRequestFilter.filter())
         .filter(authorizeFilter.filter())
         .filter(downstreamErrorFilter.filter())
         .before(BeforeFilterFunctions.uri(this.forwardUrlProperties.getApi()))
