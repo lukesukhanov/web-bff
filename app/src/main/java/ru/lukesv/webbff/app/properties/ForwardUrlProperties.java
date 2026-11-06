@@ -19,7 +19,7 @@ public class ForwardUrlProperties {
   // region Constants
 
   /** Множество допустимых схем для URL. */
-  private static final Set<String> ALLOWED_SCHEMES = Set.of("https");
+  private static final Set<String> ALLOWED_SCHEMES = Set.of("https", "http");
 
   // endregion
   // region Fields
