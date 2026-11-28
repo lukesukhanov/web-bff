@@ -9,7 +9,7 @@ pluginManagement {
 }
 
 plugins {
-    id("ru.lukesv.shared.dependencies") version "0.0.0-SNAPSHOT"
+    id("ru.lukesv.shared.dependencies") version "1.0.0"
 }
 
 dependencyResolutionManagement {
@@ -21,7 +21,7 @@ dependencyResolutionManagement {
     }
     versionCatalogs {
         named("libs") {
-            library("auth-shared", "ru.lukesv.auth", "shared").version("0.0.0-SNAPSHOT")
+            library("auth-shared", "ru.lukesv.auth", "shared").version("1.0.0")
         }
     }
 }
